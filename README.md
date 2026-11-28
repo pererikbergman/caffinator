@@ -36,18 +36,69 @@ your Mac is free to nap again.
 
 ## Install
 
+### Download
+
+1. Download `Caffinator-0.1.0.zip` from the
+   [latest release](https://github.com/pererikbergman/caffinator/releases/latest).
+2. Double-click the zip to unpack it.
+3. Drag **Caffinator.app** into your **Applications** folder.
+4. Open it. The first time, macOS will block it. See below.
+
+The app is universal: it runs on Apple Silicon and Intel Macs with macOS 13 or later.
+
+### Getting past Gatekeeper
+
+Caffinator is free and open source, and is not notarised by Apple (that needs a paid Apple
+Developer account). The app is only ad-hoc signed, so the first time you open a downloaded copy,
+macOS shows something like *"Caffinator" Not Opened* or *Apple could not verify "Caffinator"
+is free of malware*. That is expected. Pick **one** of these ways to allow it. You only need to
+do this once.
+
+**Option A: System Settings (no Terminal)**
+
+1. Open Caffinator once and click **Done** (or **OK**) on the warning.
+2. Open **System Settings → Privacy & Security**.
+3. Scroll down to the **Security** section. You'll see *"Caffinator" was blocked to protect
+   your Mac*. Click **Open Anyway**.
+4. Enter your password or use Touch ID, then click **Open Anyway** again.
+
+**Option B: Terminal**
+
+Remove the quarantine flag that macOS put on the downloaded file, then open it:
+
 ```sh
-git clone <this repo> caffinator
-cd caffinator
-scripts/build-app.sh
-cp -R Caffinator.app /Applications/
+xattr -dr com.apple.quarantine /Applications/Caffinator.app
 open /Applications/Caffinator.app
 ```
 
-`scripts/build-app.sh --install` copies the app to `~/Applications` instead.
+> On macOS 13 and 14 you can also right-click the app, choose **Open**, and confirm.
+> From macOS 15 Sequoia that shortcut no longer works, so use option A or B.
 
-The app is ad-hoc signed, not notarised. If macOS refuses to open a copy that was downloaded
-rather than built locally, right-click it and choose **Open**.
+The brewer then shows up in your menu bar. There is no Dock icon and no window.
+
+**Verifying the download (optional).** Each release includes a SHA-256 checksum. In the folder
+where you downloaded both files:
+
+```sh
+shasum -a 256 -c Caffinator-0.1.0.zip.sha256
+```
+
+If you'd rather not trust a binary at all, build it yourself from source. It takes a few
+seconds, and a locally built app is not blocked by Gatekeeper.
+
+### Build from source
+
+```sh
+git clone https://github.com/pererikbergman/caffinator.git
+cd caffinator
+scripts/build-app.sh --install    # builds and copies it to /Applications
+open /Applications/Caffinator.app
+```
+
+### Uninstall
+
+Quit Caffinator from its menu, then delete `/Applications/Caffinator.app`. If you turned on
+**Launch at Login**, turn it off first, or remove it in **System Settings → General → Login Items**.
 
 ## Usage
 
@@ -102,7 +153,8 @@ Sources/Caffinator/
   BrewerIcon.swift                 The menu bar icon (template image)
   Theme.swift                      Colours and the iOS-style controls
   Snapshot.swift                   Renders the popover to PNGs for design review
-scripts/build-app.sh               Builds and signs Caffinator.app
+scripts/build-app.sh               Builds and signs Caffinator.app (universal)
+VERSION                            The app version, used by the build script
 docs/screenshots/                  Images used in this README
 ```
 
@@ -112,7 +164,18 @@ docs/screenshots/                  Images used in this README
 swift build                        # debug build
 .build/debug/Caffinator            # run without bundling (shows in the menu bar)
 scripts/build-app.sh               # release build as Caffinator.app
+scripts/build-app.sh --release     # also zip it with a checksum into dist/
 ```
+
+### Making a release
+
+1. Bump the number in `VERSION` and commit.
+2. Run `scripts/build-app.sh --release`.
+3. Tag and publish:
+   ```sh
+   git tag v$(cat VERSION) && git push --tags
+   gh release create v$(cat VERSION) dist/Caffinator-$(cat VERSION).zip*
+   ```
 
 To check the design without clicking through the menu bar, render the popover in several
 states, in light and dark mode:
