@@ -175,13 +175,21 @@ scripts/build-app.sh --release     # also zip it with a checksum into dist/
 
 ### Making a release
 
-1. Bump the number in `VERSION` and commit.
-2. Run `scripts/build-app.sh --release`.
-3. Tag and publish:
+Releases are built by GitHub Actions (`.github/workflows/release.yml`).
+
+1. Bump the number in `VERSION`, commit and push.
+2. Tag that commit with the same version and push the tag:
    ```sh
-   git tag v$(cat VERSION) && git push --tags
-   gh release create v$(cat VERSION) dist/Caffinator-$(cat VERSION).zip*
+   git tag -a v$(cat VERSION) -m "Caffinator $(cat VERSION)"
+   git push origin v$(cat VERSION)
    ```
+3. The workflow builds the universal app on a macOS runner, checks the tag matches `VERSION`,
+   verifies the signature, and publishes the release with the zip and its checksum. The release
+   notes come from `.github/release-notes.md`, followed by a list of the changes since the
+   last release.
+
+For a test build without releasing, run the **Release** workflow by hand from the Actions tab.
+The zip is attached to the run as an artifact.
 
 To check the design without clicking through the menu bar, render the popover in several
 states, in light and dark mode:

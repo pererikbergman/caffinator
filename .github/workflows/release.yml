@@ -1,0 +1,86 @@
+name: Release
+
+# Push a tag like v0.2.0 (matching the VERSION file) to build and publish a
+# GitHub release. Run it by hand from the Actions tab for a test build: that
+# uploads the zip as a workflow artifact and publishes nothing.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and publish
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the build number is the commit count
+
+      - name: Read version
+        id: version
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version $version"
+
+      - name: Check the tag matches VERSION
+        if: github.ref_type == 'tag'
+        run: |
+          if [ "$GITHUB_REF_NAME" != "v${{ steps.version.outputs.version }}" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match VERSION (${{ steps.version.outputs.version }}). Bump VERSION or retag."
+            exit 1
+          fi
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Build
+        run: scripts/build-app.sh --release
+
+      - name: Verify the app
+        run: |
+          codesign --verify --deep --strict --verbose=2 Caffinator.app
+          archs="$(lipo -archs Caffinator.app/Contents/MacOS/Caffinator)"
+          echo "Architectures: $archs"
+          [[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || { echo "::error::Not a universal binary"; exit 1; }
+          plutil -p Caffinator.app/Contents/Info.plist | grep -E "ShortVersion|BundleVersion|Identifier"
+          if unzip -l "dist/Caffinator-${{ steps.version.outputs.version }}.zip" | grep -q '\._'; then
+            echo "::error::Zip contains AppleDouble ._ files"; exit 1
+          fi
+
+      - name: Upload build
+        uses: actions/upload-artifact@v7
+        with:
+          name: Caffinator-${{ steps.version.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          zip="dist/Caffinator-$VERSION.zip"
+          sha="$(cut -d ' ' -f 1 "$zip.sha256")"
+          sed -e "s/{{VERSION}}/$VERSION/g" -e "s/{{SHA256}}/$sha/g" \
+            .github/release-notes.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" \
+            --title "Caffinator $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --generate-notes \
+            --verify-tag
