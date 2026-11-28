@@ -154,7 +154,8 @@ Sources/Caffinator/
   BrewSession.swift                The rules: cups, time left, carafe fill (no clock, no I/O)
   KeepAwakeSettings.swift          The Keep Awake flags: rules, order and saving
   KeepAwake+Display.swift          Titles and icons for each flag
-  BrewController.swift             Runs a brew session: timer and the caffeinate process
+  CaffeinateRunner.swift           The seam to caffeinate, and the real Process adapter
+  BrewController.swift             Runs a brew session: ticker plus a CaffeinateRunner
   BrewerView.swift                 The popover
   CoffeeMachine.swift              The coffee machine drawing
   BrewerIcon.swift                 The menu bar icon (template image)

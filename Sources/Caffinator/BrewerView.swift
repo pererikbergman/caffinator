@@ -17,6 +17,13 @@ struct BrewerView: View {
     var body: some View {
         VStack(spacing: 12) {
             hero
+            if let problem = brew.problem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(.footnote, design: .rounded).weight(.medium))
+                    .foregroundStyle(palette.destructive)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
+            }
             Button {
                 brew.brewCup()
             } label: {
