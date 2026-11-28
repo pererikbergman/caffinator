@@ -17,8 +17,9 @@ swift build -c release "${ARCHS[@]}"
 BIN_DIR="$(swift build -c release "${ARCHS[@]}" --show-bin-path)"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Caffinator" "$APP/Contents/MacOS/Caffinator"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -33,6 +34,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <string>Caffinator</string>
     <key>CFBundleDisplayName</key>
     <string>Caffinator</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -49,7 +52,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Ad-hoc signature: required to run on Apple Silicon, but not notarised.
+# Drop local extended attributes so they don't end up in the release zip,
+# then sign ad-hoc: required to run on Apple Silicon, but not notarised.
+xattr -cr "$APP"
 codesign --force --sign - "$APP"
 echo "Built $(pwd)/$APP (version $VERSION, build $BUILD_NUMBER)"
 
@@ -63,7 +68,9 @@ case "${1:-}" in
     mkdir -p dist
     ZIP="dist/Caffinator-${VERSION}.zip"
     rm -f "$ZIP"
-    ditto -c -k --keepParent "$APP" "$ZIP"
+    # Leave out extended attributes (macOS re-adds com.apple.provenance) and
+    # resource forks, so the zip has no ._ files.
+    ditto -c -k --norsrc --noextattr --noacl --keepParent "$APP" "$ZIP"
     (cd dist && shasum -a 256 "$(basename "$ZIP")" > "$(basename "$ZIP").sha256")
     echo "Packaged $(pwd)/$ZIP"
     cat "$ZIP.sha256"

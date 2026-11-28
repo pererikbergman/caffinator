@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Resources/AppIcon.png" width="160" alt="Caffinator app icon: a white filter coffee machine on an espresso-brown background">
+</p>
+
 # Caffinator ☕
 
 A small macOS menu bar app that keeps your Mac awake, one cup of coffee at a time.
@@ -154,6 +158,8 @@ Sources/Caffinator/
   Theme.swift                      Colours and the iOS-style controls
   Snapshot.swift                   Renders the popover to PNGs for design review
 scripts/build-app.sh               Builds and signs Caffinator.app (universal)
+scripts/make-icon.py               Turns the icon artwork into AppIcon.png and AppIcon.icns
+Resources/                         App icon: source artwork, 1024 px master and .icns
 VERSION                            The app version, used by the build script
 docs/screenshots/                  Images used in this README
 ```
@@ -183,6 +189,10 @@ states, in light and dark mode:
 ```sh
 .build/debug/Caffinator --snapshot /path/to/output-folder
 ```
+
+The app icon artwork is `Resources/AppIcon-source.png`. After replacing it, run
+`python3 scripts/make-icon.py` (needs Pillow) to cut it to the macOS icon shape and rebuild
+`AppIcon.icns`.
 
 All colours live in `Palette` and `Brand` in `Theme.swift`. If you change one, check that text
 still has at least 7:1 contrast against its background.
