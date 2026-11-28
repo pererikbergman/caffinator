@@ -123,3 +123,7 @@ states, in light and dark mode:
 
 All colours live in `Palette` and `Brand` in `Theme.swift`. If you change one, check that text
 still has at least 7:1 contrast against its background.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
