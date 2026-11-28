@@ -157,11 +157,13 @@ Sources/Caffinator/
   CaffeinateRunner.swift           The seam to caffeinate, and the real Process adapter
   BrewClock.swift                  The seam to time: SystemClock and ManualClock
   BrewController.swift             Runs a brew session on a CaffeinateRunner and a BrewClock
+  LoginItem.swift                  The seam to launch at login (SMAppService)
   BrewerView.swift                 The popover
   CoffeeMachine.swift              The coffee machine drawing
   BrewerIcon.swift                 The menu bar icon (template image)
   Theme.swift                      Colours and the iOS-style controls
-  Snapshot.swift                   Renders the popover to PNGs for design review
+  Snapshot.swift                   Renders the popover to PNGs for design review (fixed clock,
+                                   no caffeinate, default settings)
 Tests/CaffinatorTests/             Swift Testing tests (swift test)
 GLOSSARY.md                        Domain terms: cup, brew session, reading, …
 scripts/build-app.sh               Builds and signs Caffinator.app (universal)

@@ -26,13 +26,6 @@ final class BrewController: ObservableObject {
         reading = session.reading(at: self.clock.now)
     }
 
-    /// For design snapshots: shows a session without running caffeinate.
-    convenience init(preview session: BrewSession) {
-        self.init()
-        self.session = session
-        refresh()
-    }
-
     /// Adds 30 minutes on top of whatever is left.
     func brewCup() {
         guard session.brew(at: clock.now) else { return }

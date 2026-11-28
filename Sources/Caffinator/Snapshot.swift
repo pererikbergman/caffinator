@@ -3,7 +3,51 @@ import SwiftUI
 
 /// `Caffinator --snapshot <dir>` renders the popover in a few states to PNGs
 /// and exits. Used to review the design without clicking the menu bar.
+///
+/// Each state is set up through the controller's normal interface, with a
+/// manual clock, a caffeinate adapter that does nothing, default Keep Awake
+/// flags and launch at login off, so the result doesn't depend on the
+/// machine it runs on.
 enum Snapshot {
+    struct State {
+        let name: String
+        let cups: Int
+        /// Minutes that pass after brewing, before the picture is taken.
+        let minutesLater: Double
+        let showKeepAwake: Bool
+    }
+
+    static let states = [
+        State(name: "idle", cups: 0, minutesLater: 0, showKeepAwake: false),
+        State(name: "2cups", cups: 2, minutesLater: 0, showKeepAwake: false),
+        State(name: "9cups", cups: 9, minutesLater: 1, showKeepAwake: false),
+        State(name: "keepawake", cups: 2, minutesLater: 0, showKeepAwake: true),
+    ]
+
+    /// 09:00 local time, so "Until …" reads the same on every run.
+    static let fixedTime: Date = {
+        let components = DateComponents(year: 2026, month: 11, day: 28, hour: 9)
+        return Calendar.current.date(from: components) ?? Date(timeIntervalSinceReferenceDate: 0)
+    }()
+
+    private static let defaultsSuite = "caffinator-snapshot"
+
+    /// A controller in the given state, built the way a user would get there.
+    @MainActor
+    static func controller(for state: State) -> BrewController {
+        let defaults = UserDefaults(suiteName: defaultsSuite)!
+        defaults.removePersistentDomain(forName: defaultsSuite)
+        let clock = ManualClock(now: fixedTime)
+        let controller = BrewController(
+            keepAwake: KeepAwakeSettings(defaults: defaults),
+            runner: InertCaffeinateRunner(),
+            clock: clock
+        )
+        for _ in 0..<state.cups { controller.brewCup() }
+        clock.advance(by: state.minutesLater * 60)
+        return controller
+    }
+
     @MainActor
     static func renderIfRequested() {
         let args = CommandLine.arguments
@@ -11,29 +55,32 @@ enum Snapshot {
         let dir = URL(fileURLWithPath: args[index + 1], isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
-        // (name, cups brewed, minutes since brewing, Keep Awake open)
-        let states: [(String, Int, Double, Bool)] = [
-            ("idle", 0, 0, false),
-            ("2cups", 2, 0, false),
-            ("9cups", 9, 1, false),
-            ("keepawake", 2, 0, true),
-        ]
-        let now = Date()
-        for (name, cups, minutesAgo, expanded) in states {
-            var session = BrewSession()
-            for _ in 0..<cups { session.brew(at: now.addingTimeInterval(-minutesAgo * 60)) }
+        for state in states {
+            let brew = controller(for: state)
             for scheme in [ColorScheme.light, .dark] {
-                let view = BrewerView(brew: BrewController(preview: session), showKeepAwake: expanded)
-                    .environment(\.colorScheme, scheme)
+                let view = BrewerView(
+                    brew: brew,
+                    loginItem: FixedLoginItem(isEnabled: false),
+                    showKeepAwake: state.showKeepAwake
+                )
+                .environment(\.colorScheme, scheme)
                 let renderer = ImageRenderer(content: view)
                 renderer.scale = 2
                 guard let tiff = renderer.nsImage?.tiffRepresentation,
                       let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
                 else { continue }
-                let file = dir.appendingPathComponent("\(name)-\(scheme == .dark ? "dark" : "light").png")
+                let file = dir.appendingPathComponent("\(state.name)-\(scheme == .dark ? "dark" : "light").png")
                 try? png.write(to: file)
             }
         }
+        UserDefaults().removePersistentDomain(forName: defaultsSuite)
         exit(0)
     }
+}
+
+/// A caffeinate adapter that holds nothing: snapshots must not keep the Mac awake.
+@MainActor
+private final class InertCaffeinateRunner: CaffeinateRunner {
+    func hold(_ flags: [String], for seconds: Int, onEnd: @escaping @MainActor () -> Void) {}
+    func release() {}
 }

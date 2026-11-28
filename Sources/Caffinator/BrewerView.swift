@@ -1,14 +1,16 @@
-import ServiceManagement
 import SwiftUI
 
 struct BrewerView: View {
     @ObservedObject var brew: BrewController
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    private let loginItem: LoginItem
+    @State private var launchAtLogin: Bool
     @State private var showKeepAwake: Bool
     @Environment(\.colorScheme) private var scheme
 
-    init(brew: BrewController, showKeepAwake: Bool = false) {
+    init(brew: BrewController, loginItem: LoginItem = SystemLoginItem(), showKeepAwake: Bool = false) {
         self.brew = brew
+        self.loginItem = loginItem
+        _launchAtLogin = State(initialValue: loginItem.isEnabled)
         _showKeepAwake = State(initialValue: showKeepAwake)
     }
 
@@ -216,16 +218,9 @@ struct BrewerView: View {
     }
 
     private func setLaunchAtLogin(_ on: Bool) {
-        do {
-            if on {
-                try SMAppService.mainApp.register()
-            } else {
-                try SMAppService.mainApp.unregister()
-            }
-        } catch {
-            // Registration can fail for unsigned or moved builds; the switch
-            // reflects the real state either way.
-        }
-        launchAtLogin = SMAppService.mainApp.status == .enabled
+        // Registration can fail for unsigned or moved builds; the switch
+        // reflects the real state either way.
+        try? loginItem.setEnabled(on)
+        launchAtLogin = loginItem.isEnabled
     }
 }
