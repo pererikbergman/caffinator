@@ -20,10 +20,10 @@ struct BrewerView: View {
             Button {
                 brew.brewCup()
             } label: {
-                Label(brew.canBrewMore ? "Brew a Cup" : "Carafe Is Full", systemImage: "cup.and.saucer.fill")
+                Label(brew.reading.canBrewMore ? "Brew a Cup" : "Carafe Is Full", systemImage: "cup.and.saucer.fill")
             }
             .buttonStyle(PrimaryCapsuleStyle())
-            .disabled(!brew.canBrewMore)
+            .disabled(!brew.reading.canBrewMore)
 
             keepAwakeCell
             settingsCell
@@ -41,31 +41,31 @@ struct BrewerView: View {
             HStack {
                 statusPill
                 Spacer()
-                if let endDate = brew.endDate, brew.isBrewing {
+                if let endDate = brew.reading.endDate {
                     Text("Until \(endDate.formatted(date: .omitted, time: .shortened))")
                         .font(.system(.caption, design: .rounded).weight(.medium))
                         .foregroundStyle(Brand.heroSecondaryText)
                 }
             }
 
-            CoffeeMachine(cups: brew.cups, brewing: brew.isBrewing)
+            CoffeeMachine(fill: brew.reading.carafeFill, brewing: brew.reading.isBrewing)
                 // Shrinks while Keep Awake is open so the popover fits small screens.
                 .frame(height: showKeepAwake ? 84 : 150)
                 .padding(.vertical, 4)
                 .accessibilityHidden(true)
 
             VStack(spacing: 2) {
-                Text(timeText)
+                Text(brew.reading.timeLeftText)
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white)
                     .contentTransition(.numericText())
-                Text(brew.isBrewing ? "of caffeine left" : "Your Mac is free to nap")
+                Text(brew.reading.isBrewing ? "of caffeine left" : "Your Mac is free to nap")
                     .font(.system(.subheadline, design: .rounded).weight(.medium))
                     .foregroundStyle(Brand.crema)
             }
 
-            Text(BrewController.quip(cups: brew.cups))
+            Text(brew.reading.quip)
                 .font(.system(.footnote, design: .rounded))
                 .foregroundStyle(Brand.heroSecondaryText)
                 .multilineTextAlignment(.center)
@@ -83,9 +83,9 @@ struct BrewerView: View {
     private var statusPill: some View {
         HStack(spacing: 6) {
             Circle()
-                .fill(brew.isBrewing ? Brand.statusDot : Color.white.opacity(0.5))
+                .fill(brew.reading.isBrewing ? Brand.statusDot : Color.white.opacity(0.5))
                 .frame(width: 7, height: 7)
-            Text(brew.isBrewing ? "Brewing" : "Idle")
+            Text(brew.reading.isBrewing ? "Brewing" : "Idle")
                 .font(.system(.caption, design: .rounded).weight(.semibold))
                 .foregroundStyle(.white)
         }
@@ -94,14 +94,6 @@ struct BrewerView: View {
         .background(Capsule().fill(.white.opacity(0.14)))
     }
 
-    private var timeText: String {
-        let seconds = Int(brew.remaining)
-        guard seconds > 0 else { return "Zzz…" }
-        let hours = seconds / 3600
-        let minutes = (seconds % 3600) / 60
-        if hours > 0 { return "\(hours)h \(minutes)m" }
-        return minutes > 0 ? "\(minutes)m" : "<1m"
-    }
 
     // MARK: - Keep Awake flags
 
@@ -181,7 +173,7 @@ struct BrewerView: View {
 
     private var settingsCell: some View {
         VStack(spacing: 0) {
-            if brew.isBrewing {
+            if brew.reading.isBrewing {
                 Button {
                     brew.pourOutAll()
                 } label: {

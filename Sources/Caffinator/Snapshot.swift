@@ -11,15 +11,19 @@ enum Snapshot {
         let dir = URL(fileURLWithPath: args[index + 1], isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
-        let states: [(String, TimeInterval, Bool)] = [
-            ("idle", 0, false),
-            ("2cups", 3600, false),
-            ("9cups", 9 * 1800 - 60, false),
-            ("keepawake", 3600, true),
+        // (name, cups brewed, minutes since brewing, Keep Awake open)
+        let states: [(String, Int, Double, Bool)] = [
+            ("idle", 0, 0, false),
+            ("2cups", 2, 0, false),
+            ("9cups", 9, 1, false),
+            ("keepawake", 2, 0, true),
         ]
-        for (name, seconds, expanded) in states {
+        let now = Date()
+        for (name, cups, minutesAgo, expanded) in states {
+            var session = BrewSession()
+            for _ in 0..<cups { session.brew(at: now.addingTimeInterval(-minutesAgo * 60)) }
             for scheme in [ColorScheme.light, .dark] {
-                let view = BrewerView(brew: BrewController(previewRemaining: seconds), showKeepAwake: expanded)
+                let view = BrewerView(brew: BrewController(preview: session), showKeepAwake: expanded)
                     .environment(\.colorScheme, scheme)
                 let renderer = ImageRenderer(content: view)
                 renderer.scale = 2

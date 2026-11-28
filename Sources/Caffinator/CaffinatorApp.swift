@@ -12,7 +12,7 @@ struct CaffinatorApp: App {
         MenuBarExtra {
             BrewerView(brew: brew)
         } label: {
-            Image(nsImage: BrewerIcon.image(cups: brew.cups, brewing: brew.isBrewing))
+            Image(nsImage: BrewerIcon.image(fill: brew.reading.carafeFill, brewing: brew.reading.isBrewing))
         }
         .menuBarExtraStyle(.window)
     }

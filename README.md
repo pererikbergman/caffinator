@@ -151,12 +151,15 @@ You can see the active process with `pgrep -fl caffeinate`, and what it is holdi
 Package.swift                      Swift package, macOS 13+
 Sources/Caffinator/
   CaffinatorApp.swift              App entry point and the MenuBarExtra
-  BrewController.swift             Session state, timer and the caffeinate process
+  BrewSession.swift                The rules: cups, time left, carafe fill (no clock, no I/O)
+  BrewController.swift             Runs a brew session: timer and the caffeinate process
   BrewerView.swift                 The popover
   CoffeeMachine.swift              The coffee machine drawing
   BrewerIcon.swift                 The menu bar icon (template image)
   Theme.swift                      Colours and the iOS-style controls
   Snapshot.swift                   Renders the popover to PNGs for design review
+Tests/CaffinatorTests/             Swift Testing tests (swift test)
+GLOSSARY.md                        Domain terms: cup, brew session, reading, …
 scripts/build-app.sh               Builds and signs Caffinator.app (universal)
 scripts/make-icon.py               Turns the icon artwork into AppIcon.png and AppIcon.icns
 Resources/                         App icon: source artwork, 1024 px master and .icns
@@ -168,6 +171,7 @@ docs/screenshots/                  Images used in this README
 
 ```sh
 swift build                        # debug build
+swift test                         # run the tests
 .build/debug/Caffinator            # run without bundling (shows in the menu bar)
 scripts/build-app.sh               # release build as Caffinator.app
 scripts/build-app.sh --release     # also zip it with a checksum into dist/

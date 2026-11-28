@@ -3,7 +3,8 @@ import SwiftUI
 /// Filter coffee machine illustration: water tank, filter basket, glass carafe
 /// on a hot plate. Coffee level follows the cups; drips fall while brewing.
 struct CoffeeMachine: View {
-    let cups: Int
+    /// Carafe level from the brew session, 0 to 1.
+    let fill: Double
     let brewing: Bool
 
     var body: some View {
@@ -99,7 +100,7 @@ struct CoffeeMachine: View {
         ctx.fill(carafe, with: .color(.white.opacity(0.10)))
 
         // Coffee inside the carafe
-        let fraction = min(1, CGFloat(cups) / 8)
+        let fraction = CGFloat(fill)
         if fraction > 0 {
             let height = 52 * fraction
             let coffeeRect = r(48, 150 - height, 74, height)

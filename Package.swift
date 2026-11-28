@@ -8,6 +8,11 @@ let package = Package(
         .executableTarget(
             name: "Caffinator",
             path: "Sources/Caffinator"
-        )
+        ),
+        .testTarget(
+            name: "CaffinatorTests",
+            dependencies: ["Caffinator"],
+            path: "Tests/CaffinatorTests"
+        ),
     ]
 )

@@ -53,24 +53,19 @@ enum KeepAwake: String, CaseIterable, Identifiable {
     }
 }
 
-/// Owns the `caffeinate` child process and the brewing session.
-/// Every cup is 30 minutes; the session ends when the time runs out.
+/// Runs a `BrewSession` for real: owns the `caffeinate` child process and the
+/// ticker that notices when the session runs out.
 @MainActor
 final class BrewController: ObservableObject {
-    static let minutesPerCup = 30
-    static let maxCups = 16
-    private static let cupSeconds = TimeInterval(minutesPerCup * 60)
-
-    /// When the current session ends. nil when nothing is brewing.
-    @Published private(set) var endDate: Date?
-    /// Updated once a second while brewing so the UI counts down.
-    @Published private(set) var now = Date()
+    /// What the UI shows. Changes at most once a minute while brewing.
+    @Published private(set) var reading: BrewSession.Reading
     /// Which kinds of sleep to prevent. Saved between launches.
     @Published private(set) var keepAwake: Set<KeepAwake>
 
     private static let keepAwakeKey = "keepAwakeFlags"
     private static let defaultKeepAwake: Set<KeepAwake> = [.display, .idle]
 
+    private var session = BrewSession()
     private var process: Process?
     private var ticker: Timer?
     private var willTerminateObserver: NSObjectProtocol?
@@ -79,6 +74,7 @@ final class BrewController: ObservableObject {
         let saved = UserDefaults.standard.string(forKey: Self.keepAwakeKey) ?? ""
         let flags = Set(saved.compactMap { KeepAwake(rawValue: String($0)) })
         keepAwake = flags.isEmpty ? Self.defaultKeepAwake : flags
+        reading = session.reading(at: Date())
 
         // Don't leave an orphaned caffeinate behind when the app quits.
         willTerminateObserver = NotificationCenter.default.addObserver(
@@ -90,42 +86,24 @@ final class BrewController: ObservableObject {
         }
     }
 
-    /// For design snapshots: a session with time left but no real process.
-    convenience init(previewRemaining: TimeInterval) {
+    /// For design snapshots: shows a session without running caffeinate.
+    convenience init(preview session: BrewSession) {
         self.init()
-        if previewRemaining > 0 {
-            now = Date()
-            endDate = now.addingTimeInterval(previewRemaining)
-        }
-    }
-
-    var remaining: TimeInterval {
-        guard let endDate else { return 0 }
-        return max(0, endDate.timeIntervalSince(now))
-    }
-
-    var isBrewing: Bool { remaining > 0 }
-
-    /// Cups in the carafe, rounded up so any time left shows at least one cup.
-    var cups: Int {
-        guard isBrewing else { return 0 }
-        return min(Self.maxCups, Int((remaining / Self.cupSeconds).rounded(.up)))
-    }
-
-    var canBrewMore: Bool {
-        remaining + Self.cupSeconds <= Self.cupSeconds * Double(Self.maxCups)
+        self.session = session
+        refresh(at: Date())
     }
 
     /// Adds 30 minutes on top of whatever is left.
     func brewCup() {
-        guard canBrewMore else { return }
-        let base = max(endDate ?? Date(), Date())
-        start(until: base.addingTimeInterval(Self.cupSeconds))
+        let now = Date()
+        guard session.brew(at: now) else { return }
+        start(at: now)
     }
 
     func pourOutAll() {
         stopProcess()
-        endDate = nil
+        session.pourOut()
+        refresh(at: Date())
     }
 
     /// Turns one flag on or off. At least one stays on. A running brew is
@@ -139,31 +117,25 @@ final class BrewController: ObservableObject {
         let saved = KeepAwake.allCases.filter(updated.contains).map(\.rawValue).joined()
         UserDefaults.standard.set(saved, forKey: Self.keepAwakeKey)
 
-        if isBrewing, let endDate {
-            start(until: endDate)
-        }
-    }
-
-    static func quip(cups: Int) -> String {
-        switch cups {
-        case 0: return "Sleepy Mac. Brew something."
-        case 1: return "A half hour of pure focus."
-        case 2: return "One hour of pure productivity."
-        case 3...4: return "Your Mac is awake and slightly caffeinated. Proud of it."
-        case 5...7: return "Your Mac has seen things. It will not sleep."
-        case 8...11: return "Your laptop now runs on pure espresso energy."
-        case 12...15: return "Medical advice not included."
-        default: return "Maximum brew reached. Your Mac is never going to sleep again."
+        // Read the time now, not from the last tick, so a session that has
+        // just run out is not restarted.
+        let now = Date()
+        if session.timeLeft(at: now) > 0 {
+            start(at: now)
         }
     }
 
     // MARK: - Process handling
 
-    private func start(until end: Date) {
-        endDate = end
-        now = Date()
-        restartProcess(seconds: end.timeIntervalSinceNow)
+    private func start(at now: Date) {
+        refresh(at: now)
+        restartProcess(seconds: session.timeLeft(at: now))
         startTicker()
+    }
+
+    private func refresh(at now: Date) {
+        let latest = session.reading(at: now)
+        if latest != reading { reading = latest }
     }
 
     private func restartProcess(seconds: TimeInterval) {
@@ -186,16 +158,18 @@ final class BrewController: ObservableObject {
             try proc.run()
             process = proc
         } catch {
-            endDate = nil
+            session.pourOut()
             stopTicker()
+            refresh(at: Date())
         }
     }
 
     private func processExited(_ exited: Process?) {
         guard let exited, exited === process else { return }
         process = nil
-        endDate = nil
+        session.pourOut()
         stopTicker()
+        refresh(at: Date())
     }
 
     private func stopProcess() {
@@ -222,10 +196,10 @@ final class BrewController: ObservableObject {
     }
 
     private func tick() {
-        now = Date()
-        if let endDate, now >= endDate {
+        let now = Date()
+        if session.expireIfDone(at: now) {
             stopProcess()
-            self.endDate = nil
         }
+        refresh(at: now)
     }
 }

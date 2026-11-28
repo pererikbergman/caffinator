@@ -3,7 +3,8 @@ import AppKit
 /// Menu bar icon: a small filter carafe. Drawn as a template image so it
 /// follows the menu bar's light/dark appearance.
 enum BrewerIcon {
-    static func image(cups: Int, brewing: Bool) -> NSImage {
+    /// `fill` is the carafe level from the brew session, 0 to 1.
+    static func image(fill: Double, brewing: Bool) -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
             NSColor.black.set()
 
@@ -15,8 +16,8 @@ enum BrewerIcon {
             carafe.lineWidth = 1.2
 
             if brewing {
-                // Coffee level grows with cups, with a minimum so it is always visible.
-                let fraction = min(1, max(0.3, CGFloat(cups) / 8))
+                // At 18 pt a low level is invisible, so show at least 30%.
+                let fraction = max(0.3, CGFloat(fill))
                 NSGraphicsContext.saveGraphicsState()
                 carafe.addClip()
                 NSRect(x: 4, y: 1, width: 10, height: 7 * fraction).fill()
