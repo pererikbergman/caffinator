@@ -98,8 +98,9 @@ struct BrewerView: View {
     // MARK: - Keep Awake flags
 
     private var keepAwakeSummary: String {
-        if brew.keepAwake.count == KeepAwake.allCases.count { return "Everything" }
-        return KeepAwake.allCases.filter(brew.keepAwake.contains).map(\.shortTitle).joined(separator: ", ")
+        let on = brew.keepAwake.ordered
+        if on.count == KeepAwake.allCases.count { return "Everything" }
+        return on.map(\.shortTitle).joined(separator: ", ")
     }
 
     private var keepAwakeCell: some View {
@@ -137,8 +138,8 @@ struct BrewerView: View {
     }
 
     private func keepAwakeRow(_ option: KeepAwake) -> some View {
-        let isOn = brew.keepAwake.contains(option)
-        let isLastOn = isOn && brew.keepAwake.count == 1
+        let isOn = brew.keepAwake.isOn(option)
+        let isLastOn = !brew.keepAwake.canTurnOff(option)
         return Toggle(isOn: Binding(
             get: { isOn },
             set: { brew.setKeepAwake(option, $0) }

@@ -152,6 +152,8 @@ Package.swift                      Swift package, macOS 13+
 Sources/Caffinator/
   CaffinatorApp.swift              App entry point and the MenuBarExtra
   BrewSession.swift                The rules: cups, time left, carafe fill (no clock, no I/O)
+  KeepAwakeSettings.swift          The Keep Awake flags: rules, order and saving
+  KeepAwake+Display.swift          Titles and icons for each flag
   BrewController.swift             Runs a brew session: timer and the caffeinate process
   BrewerView.swift                 The popover
   CoffeeMachine.swift              The coffee machine drawing

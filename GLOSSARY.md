@@ -18,3 +18,11 @@ count both come from it, so they never disagree.
 **Carafe fill**: how full the carafe looks in the drawings, from 0 to 1. Eight cups fill it.
 
 **Pour out**: end the brew session right away.
+
+**Keep Awake flag**: one `caffeinate` assertion the user can switch on or off: display (`-d`),
+system idle sleep (`-i`), hard disk (`-m`), system sleep while plugged in (`-s`), or declare the
+user active (`-u`).
+
+**Keep Awake settings**: the flags the user picked, saved between launches. At least one is always
+on, and they always come out in the same order. Modelled by `KeepAwakeSettings`; the titles and
+icons shown for each flag live with the view.
