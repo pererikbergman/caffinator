@@ -13,102 +13,85 @@ final class BrewController: ObservableObject {
 
     private var session = BrewSession()
     private let runner: CaffeinateRunner
-    private var ticker: Timer?
+    private let clock: BrewClock
 
     init(
         keepAwake: KeepAwakeSettings = KeepAwakeSettings(),
-        runner: CaffeinateRunner? = nil
+        runner: CaffeinateRunner? = nil,
+        clock: BrewClock? = nil
     ) {
         self.keepAwake = keepAwake
         self.runner = runner ?? ProcessCaffeinateRunner()
-        reading = session.reading(at: Date())
+        self.clock = clock ?? SystemClock()
+        reading = session.reading(at: self.clock.now)
     }
 
     /// For design snapshots: shows a session without running caffeinate.
     convenience init(preview session: BrewSession) {
         self.init()
         self.session = session
-        refresh(at: Date())
+        refresh()
     }
 
     /// Adds 30 minutes on top of whatever is left.
     func brewCup() {
-        let now = Date()
-        guard session.brew(at: now) else { return }
-        start(at: now)
+        guard session.brew(at: clock.now) else { return }
+        start()
     }
 
     func pourOutAll() {
         runner.release()
-        stopTicker()
+        clock.stopTicking()
         session.pourOut()
-        refresh(at: Date())
+        refresh()
     }
 
     /// Turns one flag on or off (the last one can't be turned off). A running
     /// brew is restarted with the new flags and the time it has left.
     func setKeepAwake(_ flag: KeepAwake, _ on: Bool) {
         guard keepAwake.set(flag, on: on) else { return }
-        // Read the time now, not from the last tick, so a session that has
-        // just run out is not restarted.
-        let now = Date()
-        if session.timeLeft(at: now) > 0 {
-            start(at: now)
+        if session.timeLeft(at: clock.now) > 0 {
+            start()
         }
     }
 
     // MARK: - Holding caffeinate
 
-    /// (Re)starts caffeinate for the time left. The ticker only runs while
-    /// caffeinate does: if it can't start, the session is poured out.
-    private func start(at now: Date) {
-        let seconds = Int(session.timeLeft(at: now).rounded(.up))
+    /// (Re)starts caffeinate for the time left. The clock only ticks while
+    /// caffeinate runs: if it can't start, the session is poured out.
+    private func start() {
+        let seconds = Int(session.timeLeft(at: clock.now).rounded(.up))
         do {
             try runner.hold(keepAwake.caffeinateArguments, for: seconds) { [weak self] in
                 self?.caffeinateEnded()
             }
             problem = nil
-            startTicker()
+            clock.startTicking { [weak self] in self?.tick() }
         } catch {
             session.pourOut()
-            stopTicker()
+            clock.stopTicking()
             problem = "Couldn't start caffeinate, so your Mac may still sleep."
         }
-        refresh(at: now)
+        refresh()
     }
 
     /// caffeinate stopped by itself: its time ran out, or it was killed.
     private func caffeinateEnded() {
         session.pourOut()
-        stopTicker()
-        refresh(at: Date())
-    }
-
-    private func refresh(at now: Date) {
-        let latest = session.reading(at: now)
-        if latest != reading { reading = latest }
-    }
-
-    // MARK: - Ticker
-
-    private func startTicker() {
-        ticker?.invalidate()
-        ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
-        }
-    }
-
-    private func stopTicker() {
-        ticker?.invalidate()
-        ticker = nil
+        clock.stopTicking()
+        refresh()
     }
 
     private func tick() {
-        let now = Date()
-        if session.expireIfDone(at: now) {
+        if session.expireIfDone(at: clock.now) {
             runner.release()
-            stopTicker()
+            clock.stopTicking()
         }
-        refresh(at: now)
+        refresh()
+    }
+
+    private func refresh() {
+        let latest = session.reading(at: clock.now)
+        if latest != reading { reading = latest }
     }
 }

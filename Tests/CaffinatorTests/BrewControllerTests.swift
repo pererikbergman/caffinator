@@ -6,12 +6,14 @@ import Testing
 @Suite("Brew controller")
 struct BrewControllerTests {
     let runner = RecordingCaffeinateRunner()
+    let clock = ManualClock()
     let controller: BrewController
 
     init() {
         controller = BrewController(
             keepAwake: KeepAwakeSettings(defaults: makeTestDefaults()),
-            runner: runner
+            runner: runner,
+            clock: clock
         )
     }
 
@@ -70,10 +72,58 @@ struct BrewControllerTests {
         controller.brewCup()
         #expect(!controller.reading.isBrewing)
         #expect(controller.problem != nil)
+        #expect(!clock.isTicking) // no runaway ticker
 
         controller.brewCup()
         #expect(controller.reading.isBrewing)
         #expect(controller.problem == nil)
+        #expect(clock.isTicking)
+    }
+
+    // MARK: Time passing
+
+    @Test func twoCupsRunOutAfterAnHourAndEverythingStops() {
+        controller.brewCup()
+        controller.brewCup()
+        clock.advance(by: 59 * 60)
+        #expect(controller.reading.timeLeftText == "1m")
+        #expect(runner.isHolding)
+
+        clock.advance(by: 60)
+        #expect(!controller.reading.isBrewing)
+        #expect(controller.reading.timeLeftText == "Zzz…")
+        #expect(!runner.isHolding)
+        #expect(!clock.isTicking)
+    }
+
+    @Test func countdownFollowsTheClock() {
+        controller.brewCup()
+        clock.advance(by: 10 * 60)
+        #expect(controller.reading.timeLeftText == "20m")
+        #expect(controller.reading.cups == 1)
+    }
+
+    @Test func ticksOnlyWhileBrewing() {
+        #expect(!clock.isTicking)
+        controller.brewCup()
+        #expect(clock.isTicking)
+        controller.pourOutAll()
+        #expect(!clock.isTicking)
+    }
+
+    @Test func flagChangeAfterTheEndTimeDoesNotRestart() {
+        controller.brewCup()
+        // The end time passes, but no tick has run yet.
+        clock.now = clock.now.addingTimeInterval(30 * 60)
+        controller.setKeepAwake(.disk, true)
+        #expect(runner.holds.count == 1)
+    }
+
+    @Test func aCupAddedLaterHoldsForExactlyTheTimeLeft() {
+        controller.brewCup()
+        clock.advance(by: 12 * 60)
+        controller.brewCup()
+        #expect(runner.holds.last?.seconds == 48 * 60)
     }
 }
 
