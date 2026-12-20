@@ -47,7 +47,7 @@ your Mac is free to nap again.
 
 ### Download
 
-1. Download `Caffinator-0.2.0.zip` from the
+1. Download `Caffinator-0.3.0.zip` from the
    [latest release](https://github.com/pererikbergman/caffinator/releases/latest).
 2. Double-click the zip to unpack it.
 3. Drag **Caffinator.app** into your **Applications** folder.
@@ -89,7 +89,7 @@ The carafe then shows up in your menu bar. There is no Dock icon and no window.
 where you downloaded both files:
 
 ```sh
-shasum -a 256 -c Caffinator-0.2.0.zip.sha256
+shasum -a 256 -c Caffinator-0.3.0.zip.sha256
 ```
 
 If you'd rather not trust a binary at all, build it yourself from source. It takes a few
