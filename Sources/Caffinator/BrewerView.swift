@@ -6,6 +6,9 @@ struct BrewerView: View {
     @State private var launchAtLogin: Bool
     @State private var showKeepAwake: Bool
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.openURL) private var openURL
+
+    static let buyMeACoffeeURL = URL(string: "https://buymeacoffee.com/bergmanr")!
 
     init(brew: BrewController, loginItem: LoginItem = SystemLoginItem(), showKeepAwake: Bool = false) {
         self.brew = brew
@@ -36,6 +39,7 @@ struct BrewerView: View {
 
             keepAwakeCell
             settingsCell
+            supportCell
         }
         .padding(14)
         .frame(width: 300)
@@ -217,10 +221,86 @@ struct BrewerView: View {
         .cell()
     }
 
+    // MARK: - Support
+
+    private var supportCell: some View {
+        Button {
+            openURL(Self.buyMeACoffeeURL)
+            // The browser takes over, so put the popover away.
+            MenuBarPanel.dismiss()
+        } label: {
+            Group {
+                if let badge = BuyMeACoffeeBadge.image {
+                    Image(nsImage: badge)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+                } else {
+                    Text("Buy me a coffee")
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .foregroundStyle(.black)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+            .background {
+                if let yellow = BuyMeACoffeeBadge.yellow {
+                    Image(nsImage: yellow).resizable()
+                } else {
+                    BuyMeACoffeeBadge.fallbackYellow
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(RowButtonStyle(tint: .black))
+        .accessibilityLabel("Buy Me a Coffee")
+        .accessibilityHint("Opens buymeacoffee.com in your browser")
+        .help("buymeacoffee.com/bergmanr")
+    }
+
     private func setLaunchAtLogin(_ on: Bool) {
         // Registration can fail for unsigned or moved builds; the switch
         // reflects the real state either way.
         try? loginItem.setEnabled(on)
         launchAtLogin = loginItem.isEnabled
+    }
+}
+
+/// The official "Buy me a coffee" button artwork from buymeacoffee.com.
+enum BuyMeACoffeeBadge {
+    /// The artwork without its rounded, soft edge, so it sits seamlessly on
+    /// the full-width yellow button.
+    static let image: NSImage? = {
+        guard let badge = loadBadge(),
+              let cg = badge.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        else { return nil }
+        let inset = 12
+        let rect = CGRect(x: inset, y: inset, width: cg.width - 2 * inset, height: cg.height - 2 * inset)
+        guard let trimmed = cg.cropping(to: rect) else { return badge }
+        return NSImage(cgImage: trimmed, size: NSSize(width: trimmed.width, height: trimmed.height))
+    }()
+
+    /// A pixel of the badge's own yellow. Stretched behind the badge, it is
+    /// drawn the same way as the artwork, so the two blend without a seam.
+    static let yellow: NSImage? = {
+        guard let image,
+              let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let pixel = cg.cropping(to: CGRect(x: 4, y: cg.height / 2, width: 1, height: 1))
+        else { return nil }
+        return NSImage(cgImage: pixel, size: NSSize(width: 1, height: 1))
+    }()
+
+    static let fallbackYellow = Color(.sRGB, red: 1, green: 221 / 255, blue: 0)
+
+    /// The official artwork from buymeacoffee.com: in the app bundle, or next
+    /// to the sources when run from `swift build`.
+    private static func loadBadge() -> NSImage? {
+        if let url = Bundle.main.url(forResource: "BuyMeACoffee", withExtension: "png") {
+            return NSImage(contentsOf: url)
+        }
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/BuyMeACoffee.png")
+        return NSImage(contentsOf: source)
     }
 }
