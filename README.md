@@ -18,7 +18,7 @@ your Mac is free to nap again.
 
 ## Features
 
-- **Lives in the menu bar.** The icon is a filter coffee brewer. Its carafe fills up while it's brewing. No Dock icon.
+- **Lives in the menu bar.** The icon is a coffee carafe that fills up while it's brewing. No Dock icon.
 - **Brew a cup, get 30 minutes.** Each press adds 30 minutes on top of what's left, up to 8 hours.
 - **Countdown at a glance.** Shows how much caffeine is left and the time it runs out.
 - **Choose what stays awake.** Display, system idle sleep, hard disk, system sleep while
@@ -78,7 +78,7 @@ open /Applications/Caffinator.app
 > On macOS 13 and 14 you can also right-click the app, choose **Open**, and confirm.
 > From macOS 15 Sequoia that shortcut no longer works, so use option A or B.
 
-The brewer then shows up in your menu bar. There is no Dock icon and no window.
+The carafe then shows up in your menu bar. There is no Dock icon and no window.
 
 **Verifying the download (optional).** Each release includes a SHA-256 checksum. In the folder
 where you downloaded both files:
@@ -106,7 +106,7 @@ Quit Caffinator from its menu, then delete `/Applications/Caffinator.app`. If yo
 
 ## Usage
 
-Click the coffee brewer in the menu bar.
+Click the coffee carafe in the menu bar.
 
 | Control | What it does |
 |---|---|
