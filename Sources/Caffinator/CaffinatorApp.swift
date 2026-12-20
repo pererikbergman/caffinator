@@ -11,6 +11,7 @@ struct CaffinatorApp: App {
     var body: some Scene {
         MenuBarExtra {
             BrewerView(brew: brew)
+                .fitsMenuBarWindow()
         } label: {
             Image(nsImage: BrewerIcon.image(fill: brew.reading.carafeFill, brewing: brew.reading.isBrewing))
         }

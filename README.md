@@ -159,6 +159,7 @@ Sources/Caffinator/
   BrewController.swift             Runs a brew session on a CaffeinateRunner and a BrewClock
   LoginItem.swift                  The seam to launch at login (SMAppService)
   BrewerView.swift                 The popover
+  MenuBarWindowFit.swift           Shrinks the menu bar window to fit the popover
   CoffeeMachine.swift              The coffee machine drawing
   BrewerIcon.swift                 The menu bar icon (template image)
   Theme.swift                      Colours and the iOS-style controls
