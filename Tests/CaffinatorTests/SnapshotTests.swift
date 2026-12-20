@@ -31,4 +31,11 @@ struct SnapshotTests {
         let controller = Snapshot.controller(for: state("keepawake"))
         #expect(controller.keepAwake.flags == KeepAwakeSettings.defaultFlags)
     }
+
+    @Test func lidStateShowsTheBatteryLimitOff() {
+        let controller = Snapshot.controller(for: state("lid"))
+        #expect(controller.lid.isEnabled)
+        #expect(!controller.lid.batteryLimitOn)
+        #expect(controller.lidMode == .on)
+    }
 }

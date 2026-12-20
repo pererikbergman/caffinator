@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct BrewerView: View {
@@ -5,16 +6,23 @@ struct BrewerView: View {
     private let loginItem: LoginItem
     @State private var launchAtLogin: Bool
     @State private var showKeepAwake: Bool
+    @State private var showLid: Bool
     @Environment(\.colorScheme) private var scheme
     @Environment(\.openURL) private var openURL
 
     static let buyMeACoffeeURL = URL(string: "https://buymeacoffee.com/bergmanr")!
 
-    init(brew: BrewController, loginItem: LoginItem = SystemLoginItem(), showKeepAwake: Bool = false) {
+    init(
+        brew: BrewController,
+        loginItem: LoginItem = SystemLoginItem(),
+        showKeepAwake: Bool = false,
+        showLid: Bool = false
+    ) {
         self.brew = brew
         self.loginItem = loginItem
         _launchAtLogin = State(initialValue: loginItem.isEnabled)
         _showKeepAwake = State(initialValue: showKeepAwake)
+        _showLid = State(initialValue: showLid)
     }
 
     private var palette: Palette { Palette(scheme) }
@@ -22,6 +30,9 @@ struct BrewerView: View {
     var body: some View {
         VStack(spacing: 12) {
             hero
+            if brew.sleepLeftover {
+                leftoverBanner
+            }
             if let problem = brew.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.system(.footnote, design: .rounded).weight(.medium))
@@ -38,6 +49,12 @@ struct BrewerView: View {
             .disabled(!brew.reading.canBrewMore)
 
             keepAwakeCell
+            lidCell
+            // Hidden while the Keep Awake list is open, so the popover still
+            // fits a small screen; the Lid Closed row then says "No limit".
+            if brew.lid.isEnabled && !brew.lid.batteryLimitOn && !showKeepAwake {
+                ThermalWarning(palette: palette)
+            }
             settingsCell
             supportCell
         }
@@ -62,8 +79,8 @@ struct BrewerView: View {
             }
 
             CoffeeMachine(fill: brew.reading.carafeFill, brewing: brew.reading.isBrewing)
-                // Shrinks while Keep Awake is open so the popover fits small screens.
-                .frame(height: showKeepAwake ? 84 : 150)
+                // Shrinks while a list is open so the popover fits small screens.
+                .frame(height: showKeepAwake || showLid ? 84 : 150)
                 .padding(.vertical, 4)
                 .accessibilityHidden(true)
 
@@ -119,7 +136,10 @@ struct BrewerView: View {
     private var keepAwakeCell: some View {
         VStack(spacing: 0) {
             Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { showKeepAwake.toggle() }
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                    showKeepAwake.toggle()
+                    if showKeepAwake { showLid = false }
+                }
             } label: {
                 HStack(spacing: 8) {
                     Label("Keep Awake", systemImage: "bolt.fill")
@@ -181,6 +201,130 @@ struct BrewerView: View {
         .padding(.vertical, 7)
         .disabled(isLastOn)
         .help(isLastOn ? "At least one option has to stay on" : "")
+    }
+
+    // MARK: - Lid closed
+
+    private var lidDetail: String {
+        guard brew.lid.isEnabled else { return "Keep brewing with the lid closed" }
+        switch brew.lidMode {
+        case .off: return "Asks for your password when you brew"
+        case .asking: return "Waiting for your password…"
+        case .on: return "Awake with the lid closed"
+        }
+    }
+
+    private var batteryDetail: String {
+        brew.lid.batteryLimitOn
+            ? "Sleep after \(Int(LidWatch.batteryLimit / 60)) min on battery"
+            : "No limit on battery"
+    }
+
+    private var lidNoLimit: Bool { brew.lid.isEnabled && !brew.lid.batteryLimitOn }
+
+    private var lidSummary: String {
+        guard brew.lid.isEnabled else { return "Off" }
+        return brew.lid.batteryLimitOn ? "On" : "No limit"
+    }
+
+    private var lidCell: some View {
+        VStack(spacing: 0) {
+            Button {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                    showLid.toggle()
+                    if showLid { showKeepAwake = false }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Label("Lid Closed", systemImage: "laptopcomputer")
+                    Spacer()
+                    if lidNoLimit {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(palette.destructive)
+                            .accessibilityHidden(true)
+                    }
+                    Text(lidSummary)
+                        .foregroundStyle(lidNoLimit ? palette.destructive : palette.secondaryText)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(palette.secondaryText)
+                        .rotationEffect(.degrees(showLid ? 90 : 0))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+            }
+            .buttonStyle(RowButtonStyle(tint: palette.text))
+            .accessibilityValue(lidNoLimit ? "On, no battery limit" : lidSummary)
+            .accessibilityHint(showLid ? "Hides the lid options" : "Shows the lid options")
+
+            if showLid {
+                Divider().padding(.leading, 14)
+                Toggle(isOn: Binding(get: { brew.lid.isEnabled }, set: { brew.setLidEnabled($0) })) {
+                    detailLabel("Stay Awake", detail: lidDetail, symbol: "sun.max")
+                }
+                .toggleStyle(PillSwitchStyle())
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+
+                if brew.lid.isEnabled {
+                    Divider().padding(.leading, 14)
+                    Toggle(isOn: Binding(get: { brew.lid.batteryLimitOn }, set: setBatteryLimit)) {
+                        detailLabel("Battery Limit", detail: batteryDetail, symbol: "battery.25")
+                    }
+                    .toggleStyle(PillSwitchStyle())
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                }
+            }
+        }
+        .font(.system(.body, design: .rounded))
+        .cell()
+    }
+
+    private func detailLabel(_ title: String, detail: String, symbol: String) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                Text(detail)
+                    .font(.system(.caption, design: .rounded))
+                    .foregroundStyle(palette.secondaryText)
+                    .lineLimit(1)
+            }
+        } icon: {
+            Image(systemName: symbol)
+                .frame(width: 20)
+        }
+    }
+
+    /// Turning the limit back on is instant; turning it off needs the
+    /// warning confirmed first.
+    private func setBatteryLimit(_ on: Bool) {
+        if on || ThermalWarning.confirmTurningOffLimit() {
+            brew.setBatteryLimit(on)
+        }
+    }
+
+    private var leftoverBanner: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(palette.destructive)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Your Mac can't sleep")
+                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                Text("Sleep is still off from an earlier lid-closed brew that didn't finish.")
+                    .font(.system(.footnote, design: .rounded))
+                    .foregroundStyle(palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Let It Sleep Again") { brew.restoreSleep() }
+                    .font(.system(.footnote, design: .rounded).weight(.semibold))
+                    .buttonStyle(RowButtonStyle(tint: palette.destructive))
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cell()
     }
 
     // MARK: - Settings
@@ -302,5 +446,56 @@ enum BuyMeACoffeeBadge {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Resources/BuyMeACoffee.png")
         return NSImage(contentsOf: source)
+    }
+}
+
+/// The Thermal and Bag Warning: a card in the popover while the battery limit
+/// is off, and the confirmation before turning it off.
+struct ThermalWarning: View {
+    let palette: Palette
+
+    static let title = "Thermal and Bag Warning"
+    static let message = "Your Mac stays awake on battery with the lid closed until the coffee "
+        + "runs out. Keep it out of backpacks and sleeves while brewing: it can overheat "
+        + "and drain the battery."
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle")
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Self.title)
+                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                Text(Self.message)
+                    .font(.system(.footnote, design: .rounded))
+                    .foregroundStyle(palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 12)
+        .padding(.leading, 16)
+        .padding(.trailing, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.cell)
+        .overlay(alignment: .leading) {
+            Rectangle().fill(palette.destructive).frame(width: 4)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Asks before turning the battery limit off. Keeping the limit is the
+    /// default button.
+    @MainActor
+    static func confirmTurningOffLimit() -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "Keep the Limit")
+        alert.addButton(withTitle: "Turn Off the Limit")
+        alert.buttons[1].hasDestructiveAction = true
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertSecondButtonReturn
     }
 }

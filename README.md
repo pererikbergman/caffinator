@@ -23,6 +23,9 @@ your Mac is free to nap again.
 - **Countdown at a glance.** Shows how much caffeine is left and the time it runs out.
 - **Choose what stays awake.** Display, system idle sleep, hard disk, system sleep while
   plugged in, or "user active". Each one maps to a `caffeinate` flag, and your choice is saved.
+- **Keep brewing with the lid closed**, if you turn it on. Plugged in, your Mac stays awake with
+  the lid closed until the coffee runs out. On battery it sleeps after 15 minutes, unless you
+  turn that limit off (after a warning). Asks for your admin password once per brew.
 - **Cleans up after itself.** `caffeinate` stops when the time is up, when you pour it out, and
   when the app quits, even if it crashes or is force-killed.
 - **Accessible.** All text meets WCAG AAA contrast (7:1) in light and dark mode, and the controls
@@ -31,6 +34,8 @@ your Mac is free to nap again.
 
 <p align="center">
   <img src="docs/screenshots/keep-awake.png" width="300" alt="The Keep Awake section, with a switch for each caffeinate flag">
+  &nbsp;
+  <img src="docs/screenshots/lid-closed.png" width="300" alt="The Lid Closed section with Stay Awake on and the Battery Limit off, and the Thermal and Bag Warning below it">
 </p>
 
 ## Requirements
@@ -112,6 +117,7 @@ Click the coffee carafe in the menu bar.
 |---|---|
 | **Brew a Cup** | Adds 30 minutes. Keeps going up to 8 hours ("Carafe Is Full"). |
 | **Keep Awake** | Opens the list of things to keep awake. At least one has to stay on. |
+| **Lid Closed** | Opens the lid options: **Stay Awake** with the lid closed, and the **Battery Limit**. |
 | **Pour It All Out** | Stops right away. Your Mac can sleep again. |
 | **Launch at Login** | Starts Caffinator when you log in. |
 | **Quit Caffinator** | Quits the app and stops `caffeinate`. |
@@ -145,6 +151,32 @@ Brewing runs:
 You can see the active process with `pgrep -fl caffeinate`, and what it is holding with
 `pmset -g assertions`.
 
+### With the lid closed
+
+No `caffeinate` flag keeps a Mac awake with its lid closed, so **Lid Closed → Stay Awake** uses
+`pmset -a disablesleep 1` instead. That setting is system-wide and needs root, so when a brew
+starts Caffinator asks for your admin password and starts a small script as root. The script:
+
+- turns `disablesleep` on, and back off when the coffee runs out, when you pour it out or turn
+  Stay Awake off, and when Caffinator quits, crashes or is force-killed (it watches the app's
+  pid, like `caffeinate -w`);
+- takes its orders from a file Caffinator writes in `~/Library/Application Support/Caffinator/`.
+  The script itself is passed inline, never read from a file, and it only understands "hold"
+  and "sleep" plus an end time, so the file can't make it run anything else;
+- runs `pmset sleepnow` when Caffinator says the battery limit is up.
+
+Caffinator checks the lid and the power source every second while brewing. With the lid
+closed on battery for 15 minutes (and the Battery Limit on), it lets the Mac sleep. Plugging in
+lifts the limit; unplugging with the lid closed starts the 15 minutes from then.
+
+If the Mac restarts mid-brew, nothing is left to turn `disablesleep` back off. Caffinator looks
+for this when it starts and offers to fix it. To check or fix it by hand:
+
+```sh
+pmset -g | grep SleepDisabled      # 1 means sleep is disabled
+sudo pmset -a disablesleep 0       # let the Mac sleep again
+```
+
 ## Project layout
 
 ```
@@ -157,6 +189,9 @@ Sources/Caffinator/
   CaffeinateRunner.swift           The seam to caffeinate, and the real Process adapter
   BrewClock.swift                  The seam to time: SystemClock and ManualClock
   BrewController.swift             Runs a brew session on a CaffeinateRunner and a BrewClock
+  LidWatch.swift                   The lid rules: 15 minutes on battery, and the lid switches
+  MachineSensor.swift              The seam to the lid and the power source (IOKit)
+  SleepGuard.swift                 The seam to pmset disablesleep, and the root script
   LoginItem.swift                  The seam to launch at login (SMAppService)
   BrewerView.swift                 The popover
   MenuBarWindowFit.swift           Shrinks the menu bar window to fit the popover

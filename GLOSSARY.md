@@ -26,3 +26,19 @@ user active (`-u`).
 **Keep Awake settings**: the flags the user picked, saved between launches. At least one is always
 on, and they always come out in the same order. Modelled by `KeepAwakeSettings`; the titles and
 icons shown for each flag live with the view.
+
+**Lid-closed mode**: keeping the Mac awake with the lid closed while brewing, by holding
+`pmset disablesleep`. Off by default; turned on with **Lid Closed → Stay Awake**. Asks for the
+admin password once per brew session.
+
+**Battery limit**: with the lid closed on battery, the Mac sleeps after 15 minutes. On by
+default; turning it off needs the Thermal and Bag Warning confirmed. Plugged in, there is no
+limit: the Mac stays awake with the lid closed until the brew session ends. Modelled by
+`LidWatch` (the rule) and `LidSettings` (the two switches).
+
+**Sleep guard**: what holds `disablesleep` for a brew session: a small root script that turns
+sleep back on when the session ends or the app goes away. `SleepGuard` is the seam.
+
+**Leftover**: sleep still disabled by a lid-closed session that never finished, for example
+after a restart mid-brew. Caffinator looks for it at launch and offers to turn sleep back on.
+

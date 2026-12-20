@@ -12,8 +12,11 @@ struct BrewControllerTests {
     init() {
         controller = BrewController(
             keepAwake: KeepAwakeSettings(defaults: makeTestDefaults()),
+            lid: LidSettings(defaults: makeTestDefaults()),
             runner: runner,
-            clock: clock
+            clock: clock,
+            sleepGuard: RecordingSleepGuard(),
+            sensor: FakeMachineSensor()
         )
     }
 

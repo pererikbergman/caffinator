@@ -15,6 +15,8 @@ enum Snapshot {
         /// Minutes that pass after brewing, before the picture is taken.
         let minutesLater: Double
         let showKeepAwake: Bool
+        /// Lid-closed mode on, with the battery limit off (shows the warning).
+        var lidLimitOff = false
     }
 
     static let states = [
@@ -22,6 +24,7 @@ enum Snapshot {
         State(name: "2cups", cups: 2, minutesLater: 0, showKeepAwake: false),
         State(name: "9cups", cups: 9, minutesLater: 1, showKeepAwake: false),
         State(name: "keepawake", cups: 2, minutesLater: 0, showKeepAwake: true),
+        State(name: "lid", cups: 2, minutesLater: 0, showKeepAwake: false, lidLimitOff: true),
     ]
 
     /// 09:00 local time, so "Until …" reads the same on every run.
@@ -40,9 +43,16 @@ enum Snapshot {
         let clock = ManualClock(now: fixedTime)
         let controller = BrewController(
             keepAwake: KeepAwakeSettings(defaults: defaults),
+            lid: LidSettings(defaults: defaults),
             runner: InertCaffeinateRunner(),
-            clock: clock
+            clock: clock,
+            sleepGuard: InertSleepGuard(),
+            sensor: InertMachineSensor()
         )
+        if state.lidLimitOff {
+            controller.setLidEnabled(true)
+            controller.setBatteryLimit(false)
+        }
         for _ in 0..<state.cups { controller.brewCup() }
         clock.advance(by: state.minutesLater * 60)
         return controller
@@ -61,7 +71,8 @@ enum Snapshot {
                 let view = BrewerView(
                     brew: brew,
                     loginItem: FixedLoginItem(isEnabled: false),
-                    showKeepAwake: state.showKeepAwake
+                    showKeepAwake: state.showKeepAwake,
+                    showLid: state.lidLimitOff
                 )
                 .environment(\.colorScheme, scheme)
                 let renderer = ImageRenderer(content: view)
@@ -76,6 +87,23 @@ enum Snapshot {
         UserDefaults().removePersistentDomain(forName: defaultsSuite)
         exit(0)
     }
+}
+
+/// A sleep guard that asks for nothing and holds nothing.
+@MainActor
+private final class InertSleepGuard: SleepGuard {
+    func start(until: Date, done: @escaping @MainActor (String?) -> Void) { done(nil) }
+    func update(_ action: LidWatch.Action, until: Date) {}
+    func stop() {}
+    func findLeftover() -> Bool { false }
+    func restoreSleep(done: @escaping @MainActor (String?) -> Void) { done(nil) }
+}
+
+/// An open lid on mains power.
+@MainActor
+private final class InertMachineSensor: MachineSensor {
+    let isLidClosed = false
+    let isOnBattery = false
 }
 
 /// A caffeinate adapter that holds nothing: snapshots must not keep the Mac awake.
