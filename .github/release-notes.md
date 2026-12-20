@@ -12,7 +12,7 @@ Caffinator keeps your Mac awake, one cup of coffee at a time. Universal app for 
      open /Applications/Caffinator.app
      ```
 
-The coffee brewer then shows up in your menu bar. Full instructions are in the [README](https://github.com/pererikbergman/caffinator#install).
+The coffee carafe then shows up in your menu bar. Full instructions are in the [README](https://github.com/pererikbergman/caffinator#install).
 
 ## Verify the download
 
