@@ -51,39 +51,13 @@ your Mac is free to nap again.
    [latest release](https://github.com/pererikbergman/caffinator/releases/latest).
 2. Double-click the zip to unpack it.
 3. Drag **Caffinator.app** into your **Applications** folder.
-4. Open it. The first time, macOS will block it. See below.
+4. Open it. The carafe shows up in your menu bar. There is no Dock icon and no window.
 
 The app is universal: it runs on Apple Silicon and Intel Macs with macOS 13 or later.
 
-### Getting past Gatekeeper
-
-Caffinator is free and open source, and is not notarised by Apple (that needs a paid Apple
-Developer account). The app is only ad-hoc signed, so the first time you open a downloaded copy,
-macOS shows something like *"Caffinator" Not Opened* or *Apple could not verify "Caffinator"
-is free of malware*. That is expected. Pick **one** of these ways to allow it. You only need to
-do this once.
-
-**Option A: System Settings (no Terminal)**
-
-1. Open Caffinator once and click **Done** (or **OK**) on the warning.
-2. Open **System Settings → Privacy & Security**.
-3. Scroll down to the **Security** section. You'll see *"Caffinator" was blocked to protect
-   your Mac*. Click **Open Anyway**.
-4. Enter your password or use Touch ID, then click **Open Anyway** again.
-
-**Option B: Terminal**
-
-Remove the quarantine flag that macOS put on the downloaded file, then open it:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/Caffinator.app
-open /Applications/Caffinator.app
-```
-
-> On macOS 13 and 14 you can also right-click the app, choose **Open**, and confirm.
-> From macOS 15 Sequoia that shortcut no longer works, so use option A or B.
-
-The carafe then shows up in your menu bar. There is no Dock icon and no window.
+Releases are signed with a Developer ID and notarised by Apple, so macOS opens them without
+a warning. (0.2.0 and older were only ad-hoc signed: to open one of those, allow it once in
+**System Settings → Privacy & Security → Open Anyway**.)
 
 **Verifying the download (optional).** Each release includes a SHA-256 checksum. In the folder
 where you downloaded both files:
@@ -94,6 +68,14 @@ shasum -a 256 -c Caffinator-0.3.0.zip.sha256
 
 If you'd rather not trust a binary at all, build it yourself from source. It takes a few
 seconds, and a locally built app is not blocked by Gatekeeper.
+
+To check the signature and notarisation of the app you installed:
+
+```sh
+spctl --assess --verbose=2 /Applications/Caffinator.app
+# accepted
+# source=Notarized Developer ID
+```
 
 ### Build from source
 
@@ -203,7 +185,9 @@ Sources/Caffinator/
                                    no caffeinate, default settings)
 Tests/CaffinatorTests/             Swift Testing tests (swift test)
 GLOSSARY.md                        Domain terms: cup, brew session, reading, …
-scripts/build-app.sh               Builds and signs Caffinator.app (universal)
+scripts/build-app.sh               Builds and signs Caffinator.app (universal); notarises
+                                   --release builds signed with a Developer ID
+scripts/notarise-release.sh        Replaces a GitHub release's zip with a notarised local build
 scripts/make-icon.py               Turns the icon artwork into AppIcon.png and AppIcon.icns
 Resources/                         App icon: source artwork, 1024 px master and .icns
 VERSION                            The app version, used by the build script
@@ -220,6 +204,13 @@ scripts/build-app.sh               # release build as Caffinator.app
 scripts/build-app.sh --release     # also zip it with a checksum into dist/
 ```
 
+`build-app.sh` signs with a *Developer ID Application* certificate when the keychain has one
+(hardened runtime and secure timestamp), otherwise ad-hoc. A `--release` build signed with a
+Developer ID is also notarised and stapled, using the `notarytool` keychain profile
+`caffinator-notary` (`NOTARY_PROFILE` to change it). Create it once with
+`xcrun notarytool store-credentials caffinator-notary --apple-id <email> --team-id <team>`
+and an app-specific password.
+
 ### Making a release
 
 Releases are built by GitHub Actions (`.github/workflows/release.yml`).
@@ -234,6 +225,16 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`).
    verifies the signature, and publishes the release with the zip and its checksum. The release
    notes come from `.github/release-notes.md`, followed by a list of the changes since the
    last release.
+4. CI has no signing certificate (it stays off GitHub, since the repo is public), so its zip
+   is ad-hoc signed. Replace it with a notarised build from a Mac with the Developer ID
+   certificate:
+   ```sh
+   git checkout v$(cat VERSION)
+   scripts/notarise-release.sh
+   git checkout main
+   ```
+   The script checks the checkout matches the tag, builds, notarises and staples the app,
+   uploads the zip and checksum over the CI ones and updates the SHA-256 in the notes.
 
 For a test build without releasing, run the **Release** workflow by hand from the Actions tab.
 The zip is attached to the run as an artifact.

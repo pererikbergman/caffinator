@@ -3,6 +3,13 @@
 #   scripts/build-app.sh            build ./Caffinator.app
 #   scripts/build-app.sh --install  also copy it to /Applications
 #   scripts/build-app.sh --release  also zip it to dist/Caffinator-<version>.zip
+#
+# Signing: with a "Developer ID Application" certificate in the keychain (or
+# SIGN_IDENTITY set), the app is signed with it, the hardened runtime and a
+# secure timestamp. Otherwise it is signed ad-hoc. A --release build signed
+# with Developer ID is also notarised and stapled, using the notarytool
+# keychain profile NOTARY_PROFILE (default caffinator-notary), or
+# NOTARY_APPLE_ID + NOTARY_PASSWORD + NOTARY_TEAM_ID when those are set (CI).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -53,11 +60,52 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Drop local extended attributes so they don't end up in the release zip,
-# then sign ad-hoc: required to run on Apple Silicon, but not notarised.
+# Drop local extended attributes so they don't end up in the release zip.
 xattr -cr "$APP"
-codesign --force --sign - "$APP"
+
+SIGN_IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null \
+    | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -n 1)}"
+if [ -n "$SIGN_IDENTITY" ]; then
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP"
+    echo "Signed with $SIGN_IDENTITY"
+else
+    # Ad-hoc: required to run on Apple Silicon, but Gatekeeper still warns.
+    codesign --force --sign - "$APP"
+    echo "Signed ad-hoc (no Developer ID certificate found)"
+fi
 echo "Built $(pwd)/$APP (version $VERSION, build $BUILD_NUMBER)"
+
+zip_app() {
+    rm -f "$1"
+    # Leave out extended attributes (macOS re-adds com.apple.provenance) and
+    # resource forks, so the zip has no ._ files.
+    ditto -c -k --norsrc --noextattr --noacl --keepParent "$APP" "$1"
+}
+
+notarize() {
+    local auth
+    if [ -n "${NOTARY_APPLE_ID:-}" ]; then
+        auth=(--apple-id "$NOTARY_APPLE_ID" --password "$NOTARY_PASSWORD" --team-id "$NOTARY_TEAM_ID")
+    else
+        auth=(--keychain-profile "${NOTARY_PROFILE:-caffinator-notary}")
+    fi
+    local upload
+    upload="$(mktemp -d)/Caffinator.zip"
+    zip_app "$upload"
+    echo "Notarising (this usually takes a minute or two)..."
+    local result
+    result="$(xcrun notarytool submit "$upload" "${auth[@]}" --wait --output-format json)"
+    echo "$result"
+    if ! grep -q '"status" *: *"Accepted"' <<<"$result"; then
+        local id
+        id="$(sed -n 's/.*"id" *: *"\([^"]*\)".*/\1/p' <<<"$result" | head -n 1)"
+        [ -n "$id" ] && xcrun notarytool log "$id" "${auth[@]}" || true
+        echo "Notarisation failed" >&2
+        exit 1
+    fi
+    xcrun stapler staple "$APP"
+    spctl --assess --type execute --verbose=2 "$APP"
+}
 
 case "${1:-}" in
 --install)
@@ -68,10 +116,12 @@ case "${1:-}" in
 --release)
     mkdir -p dist
     ZIP="dist/Caffinator-${VERSION}.zip"
-    rm -f "$ZIP"
-    # Leave out extended attributes (macOS re-adds com.apple.provenance) and
-    # resource forks, so the zip has no ._ files.
-    ditto -c -k --norsrc --noextattr --noacl --keepParent "$APP" "$ZIP"
+    if [ -n "$SIGN_IDENTITY" ]; then
+        notarize
+    else
+        echo "Not notarised: needs a Developer ID Application certificate"
+    fi
+    zip_app "$ZIP"
     (cd dist && shasum -a 256 "$(basename "$ZIP")" > "$(basename "$ZIP").sha256")
     echo "Packaged $(pwd)/$ZIP"
     cat "$ZIP.sha256"
